@@ -19,6 +19,8 @@ mcp_servers:
         - lifeops_weekly_brief
         - lifeops_next_focus
         - lifeops_review_prep
+        - lifeops_interrupt_recovery
+        - lifeops_tomorrow_prep
         - tasks_list
         - tasks_create
         - tasks_complete

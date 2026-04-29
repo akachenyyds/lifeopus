@@ -135,6 +135,8 @@ def test_personal_tools_runtime():
     weekly_brief = _tool("lifeops_weekly_brief")
     next_focus = _tool("lifeops_next_focus")
     review_prep = _tool("lifeops_review_prep")
+    interrupt_recovery = _tool("lifeops_interrupt_recovery")
+    tomorrow_prep = _tool("lifeops_tomorrow_prep")
     create_task = _tool("tasks_create")
     complete_task = _tool("tasks_complete")
     create_calendar = _tool("calendar_create")
@@ -194,6 +196,32 @@ def test_personal_tools_runtime():
     review = review_prep(date="2026-05-04")
     assert "Review prep for 2026-05-04" in review
     assert "Completed tasks:" in review
+
+    recovery = interrupt_recovery(
+        date="2026-05-04",
+        now_time="10:30",
+        available_minutes=20,
+        interruption_note="Lost momentum after class.",
+    )
+    assert "Recovery plan for 2026-05-04 at 10:30" in recovery
+    assert "Restart step:" in recovery
+
+    create_task(
+        title="Tomorrow exam prep",
+        due_at="2026-05-05T20:00:00",
+        estimated_minutes=90,
+        energy_type="deep_work",
+        sync_dida=False,
+    )
+    create_calendar(
+        title="Tomorrow lecture",
+        start_at="2026-05-05T08:30:00",
+        end_at="2026-05-05T10:00:00",
+        event_type="study",
+    )
+    tomorrow = tomorrow_prep(date="2026-05-05")
+    assert "Tomorrow prep for 2026-05-05" in tomorrow
+    assert "Tonight's setup actions:" in tomorrow
 
     weekly = weekly_brief(week_end="2026-05-04")
     assert "Week:" in weekly
