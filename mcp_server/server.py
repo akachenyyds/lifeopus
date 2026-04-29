@@ -46,6 +46,7 @@ mcp = FastMCP(
 from mcp_server.tools.calendar import register as _reg_calendar
 from mcp_server.tools.goals import register as _reg_goals
 from mcp_server.tools.memory import register as _reg_memory
+from mcp_server.tools.personal import register as _reg_personal
 from mcp_server.tools.plans import register as _reg_plans
 from mcp_server.tools.reviews import register as _reg_reviews
 from mcp_server.tools.tasks import register as _reg_tasks
@@ -56,6 +57,7 @@ _reg_plans(mcp)
 _reg_reviews(mcp)
 _reg_goals(mcp)
 _reg_memory(mcp)
+_reg_personal(mcp)
 
 
 def main() -> None:

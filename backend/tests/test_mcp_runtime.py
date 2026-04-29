@@ -126,3 +126,40 @@ def test_goal_tools_runtime():
 
     goal_summary = summary()
     assert goal.title in goal_summary
+
+
+def test_personal_tools_runtime():
+    record_state = _tool("lifeops_record_state")
+    today_brief = _tool("lifeops_today_brief")
+    prefs_brief = _tool("lifeops_preferences_brief")
+    weekly_brief = _tool("lifeops_weekly_brief")
+    create_task = _tool("tasks_create")
+
+    create_task(
+        title="Today brief task",
+        due_at="2026-05-04T19:00:00",
+        estimated_minutes=50,
+        sync_dida=False,
+    )
+
+    state_result = record_state(
+        raw_text="Feeling a bit tired but still workable.",
+        mood_label="tired",
+        energy_level=2,
+        stress_level=3,
+        date="2026-05-04",
+    )
+    assert "Recorded state" in state_result
+
+    daily = today_brief(date="2026-05-04")
+    assert "Date: 2026-05-04" in daily
+    assert "Today brief task" in daily
+    assert "Latest state:" in daily
+
+    prefs = prefs_brief()
+    assert "Planning preferences:" in prefs
+    assert "planning_capacity_ratio" in prefs
+
+    weekly = weekly_brief(week_end="2026-05-04")
+    assert "Week:" in weekly
+    assert "Tasks completed:" in weekly

@@ -13,6 +13,10 @@ mcp_servers:
       PYTHONPATH: "D:/lifeOpus"
     tools:
       include:
+        - lifeops_today_brief
+        - lifeops_record_state
+        - lifeops_preferences_brief
+        - lifeops_weekly_brief
         - tasks_list
         - tasks_create
         - tasks_complete

@@ -8,14 +8,14 @@ from mcp_server.server import mcp
 
 
 class TestMCPServerRegistration:
-    """Verify all 17 tools are registered correctly."""
+    """Verify all MCP tools are registered correctly."""
 
     def test_server_name(self):
         assert mcp.name == "lifeops"
 
     def test_total_tool_count(self):
         tools = mcp._tool_manager._tools
-        assert len(tools) == 17, f"Expected 17 tools, got {len(tools)}: {list(tools.keys())}"
+        assert len(tools) == 21, f"Expected 21 tools, got {len(tools)}: {list(tools.keys())}"
 
     def test_task_tools_registered(self):
         tools = mcp._tool_manager._tools
@@ -46,6 +46,16 @@ class TestMCPServerRegistration:
     def test_memory_tools_registered(self):
         tools = mcp._tool_manager._tools
         for name in ["memory_user_profile", "memory_user_model", "memory_recent_reflections"]:
+            assert name in tools, f"Missing tool: {name}"
+
+    def test_personal_tools_registered(self):
+        tools = mcp._tool_manager._tools
+        for name in [
+            "lifeops_today_brief",
+            "lifeops_record_state",
+            "lifeops_preferences_brief",
+            "lifeops_weekly_brief",
+        ]:
             assert name in tools, f"Missing tool: {name}"
 
 
