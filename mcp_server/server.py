@@ -36,10 +36,26 @@ _bootstrap_runtime()
 mcp = FastMCP(
     "lifeops",
     instructions=(
-        "LifeOps manages tasks, calendar events, plans, reviews, goals, and long-term "
-        "personal context. Use these tools to read and update the user's personal "
-        "operating system. Assume the default timezone is Asia/Shanghai unless a tool "
-        "call says otherwise."
+        "LifeOps is the source of truth for the user's personal operating system: tasks, "
+        "calendar events, daily plans, daily reviews, goals, and structured personal "
+        "context. Use LifeOps whenever the user asks what to do, how to plan the day, "
+        "how to recover after losing focus, how to prepare for tomorrow, how to review "
+        "the day, or when you need to create/update/complete/defer personal work items. "
+        "Prefer reading LifeOps before giving planning advice, and prefer writing back to "
+        "LifeOps when the user has made a decision or completed a step. Treat LifeOps "
+        "data as more authoritative than generic productivity heuristics. "
+        "Tool routing guide: use lifeops_today_brief for a daily snapshot; "
+        "lifeops_next_focus for 'what should I do now'; lifeops_interrupt_recovery for "
+        "lost-momentum or disruption recovery; lifeops_tomorrow_prep for evening or "
+        "next-day setup; lifeops_review_prep before end-of-day reflection; "
+        "lifeops_record_state when the user reports mood, energy, stress, fatigue, or "
+        "mental friction; plans_generate and plans_get for structured day planning; "
+        "tasks_* for task CRUD and execution tracking; calendar_* for fixed commitments; "
+        "reviews_* for formal daily review; goals_* for long-horizon alignment; "
+        "memory_* for stable profile and behavioral patterns. Ask clarifying questions "
+        "only if LifeOps data and the user's request still leave multiple materially "
+        "different choices unresolved. Assume the default timezone is Asia/Shanghai unless "
+        "a tool call says otherwise."
     ),
 )
 

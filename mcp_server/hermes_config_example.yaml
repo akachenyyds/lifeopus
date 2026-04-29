@@ -5,6 +5,8 @@
 # 2. In the repo root, install dependencies with `pip install -e .`.
 # 3. Add a valid `.env` for LifeOps if you want real provider keys.
 # 4. Update the PYTHONPATH below if your repo is not at D:/lifeOpus.
+# 5. Paste the guidance from `mcp_server/hermes_instruction_pack.md` into
+#    Hermes' profile / SOUL prompt so it knows when to call LifeOps.
 mcp_servers:
   lifeops:
     command: "python"
