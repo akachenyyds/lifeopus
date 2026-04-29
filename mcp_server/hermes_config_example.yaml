@@ -17,6 +17,8 @@ mcp_servers:
         - lifeops_record_state
         - lifeops_preferences_brief
         - lifeops_weekly_brief
+        - lifeops_next_focus
+        - lifeops_review_prep
         - tasks_list
         - tasks_create
         - tasks_complete

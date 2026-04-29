@@ -15,7 +15,7 @@ class TestMCPServerRegistration:
 
     def test_total_tool_count(self):
         tools = mcp._tool_manager._tools
-        assert len(tools) == 21, f"Expected 21 tools, got {len(tools)}: {list(tools.keys())}"
+        assert len(tools) == 23, f"Expected 23 tools, got {len(tools)}: {list(tools.keys())}"
 
     def test_task_tools_registered(self):
         tools = mcp._tool_manager._tools
@@ -55,6 +55,8 @@ class TestMCPServerRegistration:
             "lifeops_record_state",
             "lifeops_preferences_brief",
             "lifeops_weekly_brief",
+            "lifeops_next_focus",
+            "lifeops_review_prep",
         ]:
             assert name in tools, f"Missing tool: {name}"
 

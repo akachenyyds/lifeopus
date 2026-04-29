@@ -133,13 +133,32 @@ def test_personal_tools_runtime():
     today_brief = _tool("lifeops_today_brief")
     prefs_brief = _tool("lifeops_preferences_brief")
     weekly_brief = _tool("lifeops_weekly_brief")
+    next_focus = _tool("lifeops_next_focus")
+    review_prep = _tool("lifeops_review_prep")
     create_task = _tool("tasks_create")
+    complete_task = _tool("tasks_complete")
+    create_calendar = _tool("calendar_create")
+    generate_plan = _tool("plans_generate")
 
     create_task(
         title="Today brief task",
         due_at="2026-05-04T19:00:00",
         estimated_minutes=50,
         sync_dida=False,
+    )
+    create_task(
+        title="Overdue focus task",
+        due_at="2026-05-03T10:00:00",
+        estimated_minutes=30,
+        importance=5,
+        urgency=5,
+        sync_dida=False,
+    )
+    create_calendar(
+        title="Morning class",
+        start_at="2026-05-04T09:00:00",
+        end_at="2026-05-04T10:00:00",
+        event_type="study",
     )
 
     state_result = record_state(
@@ -159,6 +178,22 @@ def test_personal_tools_runtime():
     prefs = prefs_brief()
     assert "Planning preferences:" in prefs
     assert "planning_capacity_ratio" in prefs
+
+    focus = next_focus(date="2026-05-04", now_time="08:30")
+    assert "Recommended next focus:" in focus
+
+    generate_plan("2026-05-04")
+    focus_during_event = next_focus(date="2026-05-04", now_time="09:15")
+    assert "fixed commitment" in focus_during_event
+
+    complete_task(
+        keyword="Today brief task",
+        actual_minutes=45,
+        sync_dida=False,
+    )
+    review = review_prep(date="2026-05-04")
+    assert "Review prep for 2026-05-04" in review
+    assert "Completed tasks:" in review
 
     weekly = weekly_brief(week_end="2026-05-04")
     assert "Week:" in weekly

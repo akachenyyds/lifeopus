@@ -46,7 +46,7 @@ def register(mcp: FastMCP) -> None:
                 start_at=start_at,
                 end_at=resolved_end_at,
                 location=location,
-                event_type=event_type,
+                event_type=_normalize_event_type(event_type),
             )
         except Exception as exc:
             return f"Failed to validate calendar event: {exc}"
@@ -61,3 +61,16 @@ def register(mcp: FastMCP) -> None:
 def _default_end_time(start_at: str) -> str:
     start = datetime.fromisoformat(start_at)
     return (start + timedelta(hours=1)).isoformat(timespec="seconds")
+
+
+def _normalize_event_type(event_type: str) -> str:
+    normalized = event_type.strip().lower()
+    aliases = {
+        "study": "class",
+        "course": "class",
+        "lecture": "class",
+        "workout": "exercise",
+        "gym": "exercise",
+        "food": "meal",
+    }
+    return aliases.get(normalized, normalized)
