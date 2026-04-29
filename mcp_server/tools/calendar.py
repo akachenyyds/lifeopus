@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from typing import Optional
 
 from mcp.server.fastmcp import FastMCP
-from sqlmodel import Session, select
 
-from backend.app.database import get_engine
-from backend.app.models.calendar_event import CalendarEvent
+from backend.app.schemas.calendar_schema import CalendarEventCreate
+from backend.app.services.calendar_service import CalendarService
 
 
 def register(mcp: FastMCP) -> None:
@@ -16,37 +16,19 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool()
     def calendar_list(start_date: str, end_date: str) -> str:
-        """查询日历事件。
-
-        Args:
-            start_date: 开始日期 (YYYY-MM-DD)
-            end_date: 结束日期 (YYYY-MM-DD)
-        """
-        with Session(get_engine()) as session:
-            stmt = (
-                select(CalendarEvent)
-                .where(
-                    CalendarEvent.start_at >= f"{start_date}T00:00:00",
-                    CalendarEvent.start_at <= f"{end_date}T23:59:59",
-                )
-                .order_by(CalendarEvent.start_at)
-            )
-            events = session.exec(stmt).all()
-
+        """List calendar events in a date range."""
+        events = CalendarService().list_range(start_date, end_date)
         if not events:
-            return f"{start_date} 到 {end_date} 没有日历事件。"
+            return f"No calendar events found between {start_date} and {end_date}."
 
         lines = []
-        for e in events:
-            time_str = e.start_at[11:16] if e.start_at and len(e.start_at) > 11 else "全天"
-            end_str = f"-{e.end_at[11:16]}" if e.end_at and len(e.end_at) > 11 else ""
-            parts = [f"• {time_str}{end_str} {e.title}"]
-            if e.location:
-                parts.append(f"📍{e.location}")
-            if e.event_type:
-                parts.append(f"[{e.event_type}]")
-            lines.append(" ".join(parts))
-        return f"{start_date} 到 {end_date} 共 {len(events)} 个事件:\n" + "\n".join(lines)
+        for event in events:
+            parts = [f"{event.start_at} -> {event.end_at}", event.title]
+            if event.location:
+                parts.append(f"location={event.location}")
+            parts.append(f"type={event.event_type}")
+            lines.append(" | ".join(parts))
+        return f"Found {len(events)} calendar event(s):\n" + "\n".join(lines)
 
     @mcp.tool()
     def calendar_create(
@@ -54,25 +36,28 @@ def register(mcp: FastMCP) -> None:
         start_at: str,
         end_at: Optional[str] = None,
         location: Optional[str] = None,
-        event_type: str = "personal",
+        event_type: str = "other",
     ) -> str:
-        """创建日历事件。
+        """Create a calendar event."""
+        try:
+            resolved_end_at = end_at or _default_end_time(start_at)
+            event_in = CalendarEventCreate(
+                title=title,
+                start_at=start_at,
+                end_at=resolved_end_at,
+                location=location,
+                event_type=event_type,
+            )
+        except Exception as exc:
+            return f"Failed to validate calendar event: {exc}"
 
-        Args:
-            title: 事件标题
-            start_at: 开始时间 (ISO 8601)
-            end_at: 结束时间 (ISO 8601)
-            location: 地点
-            event_type: 类型 (class/personal/fixed)
-        """
-        from backend.app.services.calendar_service import CalendarService
-        from backend.app.schemas.calendar_schema import CalendarEventCreate
+        event = CalendarService().create(event_in)
+        return (
+            f'Created calendar event "{event.title}" (ID: {event.id}) '
+            f"from {event.start_at} to {event.end_at}."
+        )
 
-        event = CalendarService().create_event(CalendarEventCreate(
-            title=title,
-            start_at=start_at,
-            end_at=end_at,
-            location=location,
-            event_type=event_type,
-        ))
-        return f"已创建日历事件「{event.title}」({start_at[:16]})"
+
+def _default_end_time(start_at: str) -> str:
+    start = datetime.fromisoformat(start_at)
+    return (start + timedelta(hours=1)).isoformat(timespec="seconds")

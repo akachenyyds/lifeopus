@@ -18,7 +18,11 @@ dependencies = [
     "python-multipart>=0.0.6",
     "httpx>=0.27.0",
     "python-telegram-bot>=21.0",
+    "mcp>=1.0.0",
 ]
+
+[project.scripts]
+lifeops-mcp = "mcp_server.server:main"
 
 [project.optional-dependencies]
 dev = [
@@ -43,5 +47,5 @@ testpaths = ["backend/tests"]
 asyncio_mode = "auto"
 
 [tool.setuptools.packages.find]
-include = ["backend*"]
+include = ["backend*", "mcp_server*"]
 exclude = ["backend.tests*"]

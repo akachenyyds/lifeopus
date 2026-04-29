@@ -1,32 +1,17 @@
-# LifeOps MCP Server — Hermes Agent 配置示例
+# Example snippet to merge into ~/.hermes/config.yaml.
 #
-# 将以下内容合并到 ~/.hermes/config.yaml 的 mcp_servers 段
-#
-# 前提：
-# 1. LifeOps 项目在 D:/lifeOpus (Windows) 或对应路径
-# 2. 已安装 MCP SDK: pip install "mcp[cli]"
-# 3. 已配置 .env 中的 DATABASE_URL 和滴答凭证
-
+# Before using it:
+# 1. Upload or clone this repo to your machine or NAS.
+# 2. In the repo root, install dependencies with `pip install -e .`.
+# 3. Add a valid `.env` for LifeOps if you want real provider keys.
+# 4. Update the PYTHONPATH below if your repo is not at D:/lifeOpus.
 mcp_servers:
   lifeops:
-    # ─── 方案 A: stdio (推荐，本地运行) ───
     command: "python"
     args: ["-m", "mcp_server"]
     env:
       PYTHONPATH: "D:/lifeOpus"
-      # 如果 .env 不在默认路径，显式指定
-      # LIFEOPS_ENV_FILE: "D:/lifeOpus/.env"
-
-    # ─── 方案 B: HTTP (远程/多设备) ───
-    # 需要额外启动 HTTP server:
-    #   cd D:/lifeOpus && python -m mcp_server.server --http
-    # url: "http://localhost:8000/mcp"
-    # headers:
-    #   Authorization: "Bearer your-secret-token"
-
-    # ─── 工具过滤 (可选) ───
     tools:
-      # 第一阶段只暴露核心工具
       include:
         - tasks_list
         - tasks_create

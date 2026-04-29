@@ -2,18 +2,16 @@
 
 from __future__ import annotations
 
-import json
-import logging
-from datetime import date, datetime
 from typing import Optional
 
 from mcp.server.fastmcp import FastMCP
 from sqlmodel import Session, select
 
+from backend.app.config import settings
 from backend.app.database import get_engine
 from backend.app.models.task import Task
-
-logger = logging.getLogger(__name__)
+from backend.app.schemas.task_schema import TaskCreate, TaskUpdate
+from backend.app.services.task_service import TaskService
 
 
 def register(mcp: FastMCP) -> None:
@@ -26,42 +24,27 @@ def register(mcp: FastMCP) -> None:
         due_after: Optional[str] = None,
         limit: int = 20,
     ) -> str:
-        """列出任务。可按状态和截止日期过滤。
+        """List tasks, optionally filtered by status and due date."""
+        limit = max(1, min(limit, 50))
+        tasks = TaskService().list_all(status=status, active_only=False)
 
-        Args:
-            status: 状态过滤 (todo/in_progress/done/cancelled/deferred)
-            due_before: 截止日期上限 (YYYY-MM-DD)
-            due_after: 截止日期下限 (YYYY-MM-DD)
-            limit: 返回数量上限，默认 20，最大 50
-        """
-        limit = min(limit, 50)
-        with Session(get_engine()) as session:
-            stmt = select(Task)
-            if status:
-                stmt = stmt.where(Task.status == status)
-            if due_before:
-                stmt = stmt.where(Task.due_at <= due_before + "T23:59:59")
-            if due_after:
-                stmt = stmt.where(Task.due_at >= due_after + "T00:00:00")
-            stmt = stmt.order_by(Task.due_at).limit(limit)
-            tasks = session.exec(stmt).all()
+        filtered: list[Task] = []
+        for task in tasks:
+            due_date = task.due_at[:10] if task.due_at else None
+            if due_before and (due_date is None or due_date > due_before):
+                continue
+            if due_after and (due_date is None or due_date < due_after):
+                continue
+            filtered.append(task)
 
-        if not tasks:
-            return "没有找到匹配的任务。"
+        filtered.sort(key=_task_sort_key)
+        filtered = filtered[:limit]
 
-        lines = []
-        for t in tasks:
-            parts = [f"• {t.title}"]
-            if t.status:
-                parts.append(f"[{t.status}]")
-            if t.due_at:
-                parts.append(f"截止: {t.due_at[:10]}")
-            if t.estimated_minutes:
-                parts.append(f"预估: {t.estimated_minutes}min")
-            if t.importance:
-                parts.append(f"重要度: {t.importance}")
-            lines.append(" ".join(parts))
-        return f"找到 {len(tasks)} 个任务:\n" + "\n".join(lines)
+        if not filtered:
+            return "No matching tasks found."
+
+        lines = [_format_task_line(task) for task in filtered]
+        return f"Found {len(filtered)} task(s):\n" + "\n".join(lines)
 
     @mcp.tool()
     def tasks_create(
@@ -76,44 +59,46 @@ def register(mcp: FastMCP) -> None:
         tags: Optional[str] = None,
         sync_dida: bool = True,
     ) -> str:
-        """创建新任务，可选同步到滴答清单。
-
-        Args:
-            title: 任务标题
-            due_at: 截止时间 (ISO 8601 datetime)
-            start_at: 开始时间 (ISO 8601 datetime)
-            estimated_minutes: 预估耗时（分钟）
-            importance: 重要度 (1-5)
-            urgency: 紧急度 (1-5)
-            energy_type: 精力类型 (deep_work/normal/light/mindless)
-            project: 所属项目名
-            tags: 逗号分隔的标签
-            sync_dida: 是否同步到滴答清单，默认 True
-        """
-        from backend.app.services.task_service import TaskService
-        from backend.app.schemas.task_schema import TaskCreate
-
-        tag_list = [t.strip() for t in tags.split(",")] if tags else None
-        task_data = TaskCreate(
+        """Create a new task, optionally syncing it to Dida365."""
+        task_in = TaskCreate(
             title=title,
             due_at=due_at,
             start_at=start_at,
             estimated_minutes=estimated_minutes,
-            importance=importance,
-            urgency=urgency,
-            energy_type=energy_type,
+            importance=importance or 3,
+            urgency=urgency or 3,
+            energy_type=energy_type or "normal",
             project=project,
-            tags=tag_list,
+            tags=_parse_tags(tags),
         )
-        task = TaskService().create_task(task_data)
 
-        result = f"已在 LifeOps 创建任务「{task.title}」(ID: {task.id})"
+        connector = _get_dida_connector() if sync_dida else None
+        if connector is not None:
+            try:
+                result = connector.create_task(task_in)
+            finally:
+                connector.client.close()
 
-        if sync_dida:
-            dida_result = _try_sync_dida(task)
-            result += f"\n{dida_result}"
+            if result.success and result.external_id:
+                task = _get_task_by_external_id(result.external_id)
+                if task is not None:
+                    return (
+                        f'Created task "{task.title}" (ID: {task.id}). '
+                        "Synced to Dida365."
+                    )
+                return (
+                    f'Created task "{title}" and synced it to Dida365. '
+                    "Local mirror lookup did not return the task row."
+                )
 
-        return result
+            local_task = TaskService().create(task_in)
+            return (
+                f'Created task "{local_task.title}" (ID: {local_task.id}) in LifeOps. '
+                f'Dida365 sync failed: {result.error}'
+            )
+
+        local_task = TaskService().create(task_in)
+        return f'Created task "{local_task.title}" (ID: {local_task.id}).'
 
     @mcp.tool()
     def tasks_complete(
@@ -121,110 +106,93 @@ def register(mcp: FastMCP) -> None:
         actual_minutes: Optional[int] = None,
         sync_dida: bool = True,
     ) -> str:
-        """标记任务完成。用关键词模糊匹配任务标题。
+        """Mark a task as done using a title keyword."""
+        task_or_error = _find_task_by_keyword(keyword, active_only=True)
+        if isinstance(task_or_error, str):
+            return task_or_error
+        task = task_or_error
 
-        Args:
-            keyword: 任务标题关键词
-            actual_minutes: 实际耗时（分钟）
-            sync_dida: 是否同步到滴答清单
-        """
-        with Session(get_engine()) as session:
-            stmt = select(Task).where(
-                Task.status.in_(["todo", "in_progress"]),
-                Task.title.contains(keyword),
-            )
-            tasks = session.exec(stmt).all()
+        sync_note = None
+        if sync_dida and task.external_id:
+            connector = _get_dida_connector()
+            if connector is not None:
+                try:
+                    result = connector.mark_done(task.id)
+                finally:
+                    connector.client.close()
 
-        if not tasks:
-            return f"找不到包含「{keyword}」的未完成任务。"
-        if len(tasks) > 1:
-            titles = ", ".join(f"「{t.title}」" for t in tasks)
-            return f"匹配到多个任务: {titles}。请用更精确的关键词。"
+                if result.success:
+                    sync_note = "Synced completion to Dida365."
+                else:
+                    sync_note = f"Dida365 sync failed: {result.error}"
 
-        task = tasks[0]
-        from backend.app.services.task_service import TaskService
-        from backend.app.schemas.task_schema import TaskUpdate
+        updated = TaskService().mark_done(task.id, actual_minutes=actual_minutes)
+        if updated is None:
+            return f'Failed to mark task "{task.title}" as done.'
 
-        update = TaskUpdate(status="done")
-        if actual_minutes:
-            update.actual_minutes = actual_minutes
-        TaskService().update_task(task.id, update)
-
-        result = f"已标记「{task.title}」为完成"
-        if actual_minutes:
-            result += f"（实际耗时 {actual_minutes} 分钟）"
-
-        if sync_dida:
-            dida_result = _try_complete_dida(keyword)
-            result += f"\n{dida_result}"
-
-        return result
+        response = f'Marked "{updated.title}" as done.'
+        if actual_minutes is not None:
+            response += f" Actual minutes: {actual_minutes}."
+        if sync_note:
+            response += f" {sync_note}"
+        return response
 
     @mcp.tool()
     def tasks_cancel(keyword: str, sync_dida: bool = True) -> str:
-        """取消任务。用关键词模糊匹配任务标题。
+        """Cancel a task using a title keyword."""
+        task_or_error = _find_task_by_keyword(keyword, active_only=True)
+        if isinstance(task_or_error, str):
+            return task_or_error
+        task = task_or_error
 
-        Args:
-            keyword: 任务标题关键词
-            sync_dida: 是否同步到滴答清单
-        """
-        with Session(get_engine()) as session:
-            stmt = select(Task).where(
-                Task.status.in_(["todo", "in_progress"]),
-                Task.title.contains(keyword),
-            )
-            tasks = session.exec(stmt).all()
+        sync_note = None
+        if sync_dida and task.external_id:
+            connector = _get_dida_connector()
+            if connector is not None:
+                try:
+                    result = connector.cancel_task(task.id)
+                finally:
+                    connector.client.close()
 
-        if not tasks:
-            return f"找不到包含「{keyword}」的未完成任务。"
-        if len(tasks) > 1:
-            titles = ", ".join(f"「{t.title}」" for t in tasks)
-            return f"匹配到多个任务: {titles}。请用更精确的关键词。"
+                if result.success:
+                    sync_note = "Synced cancellation to Dida365."
+                else:
+                    sync_note = f"Dida365 sync failed: {result.error}"
 
-        task = tasks[0]
-        from backend.app.services.task_service import TaskService
-        from backend.app.schemas.task_schema import TaskUpdate
+        updated = TaskService().update(task.id, TaskUpdate(status="cancelled"))
+        if updated is None:
+            return f'Failed to cancel task "{task.title}".'
 
-        TaskService().update_task(task.id, TaskUpdate(status="cancelled"))
-        result = f"已取消「{task.title}」"
-
-        if sync_dida:
-            dida_result = _try_complete_dida(keyword)
-            result += f"\n滴答清单: {dida_result}"
-
-        return result
+        response = f'Cancelled "{updated.title}".'
+        if sync_note:
+            response += f" {sync_note}"
+        return response
 
     @mcp.tool()
     def tasks_defer(keyword: str, new_due_date: str) -> str:
-        """推迟任务到指定日期。
+        """Defer a task to a new due date."""
+        task_or_error = _find_task_by_keyword(keyword, active_only=True)
+        if isinstance(task_or_error, str):
+            return task_or_error
+        task = task_or_error
 
-        Args:
-            keyword: 任务标题关键词
-            new_due_date: 新的截止日期 (YYYY-MM-DD)
-        """
-        with Session(get_engine()) as session:
-            stmt = select(Task).where(
-                Task.status.in_(["todo", "in_progress"]),
-                Task.title.contains(keyword),
-            )
-            tasks = session.exec(stmt).all()
+        due_at = f"{new_due_date}T23:59:59"
+        deferred = TaskService().defer(task.id)
+        if deferred is None:
+            return f'Failed to defer task "{task.title}".'
 
-        if not tasks:
-            return f"找不到包含「{keyword}」的未完成任务。"
-        if len(tasks) > 1:
-            titles = ", ".join(f"「{t.title}」" for t in tasks)
-            return f"匹配到多个任务: {titles}。请用更精确的关键词。"
+        updated = TaskService().update(task.id, TaskUpdate(due_at=due_at))
+        if updated is None:
+            return f'Deferred "{task.title}", but failed to update its due date.'
 
-        task = tasks[0]
-        from backend.app.services.task_service import TaskService
-        from backend.app.schemas.task_schema import TaskUpdate
-
-        new_due = f"{new_due_date}T23:59:59"
-        TaskService().update_task(task.id, TaskUpdate(
-            due_at=new_due,
-            defer_count=(task.defer_count or 0) + 1,
-        ))
-        return f"已将「{task.title}」推迟到 {new_due_date}（第 {(task.defer_count or 0) + 1} 次推迟）"
+        sync_note = _sync_external_task_update(updated.id, TaskUpdate(due_at=due_at))
+        response = (
+            f'Deferred "{updated.title}" to {new_due_date}. '
+            f"Defer count: {updated.defer_count}."
+        )
+        if sync_note:
+            response += f" {sync_note}"
+        return response
 
     @mcp.tool()
     def tasks_update(
@@ -237,33 +205,13 @@ def register(mcp: FastMCP) -> None:
         urgency: Optional[int] = None,
         status: Optional[str] = None,
     ) -> str:
-        """更新已有任务的字段。用关键词模糊匹配。
+        """Update an existing task using a title keyword."""
+        task_or_error = _find_task_by_keyword(keyword, active_only=False)
+        if isinstance(task_or_error, str):
+            return task_or_error
+        task = task_or_error
 
-        Args:
-            keyword: 任务标题关键词
-            title: 新标题
-            due_at: 新截止时间
-            start_at: 新开始时间
-            estimated_minutes: 新预估耗时
-            importance: 新重要度
-            urgency: 新紧急度
-            status: 新状态
-        """
-        with Session(get_engine()) as session:
-            stmt = select(Task).where(Task.title.contains(keyword))
-            tasks = session.exec(stmt).all()
-
-        if not tasks:
-            return f"找不到包含「{keyword}」的任务。"
-        if len(tasks) > 1:
-            titles = ", ".join(f"「{t.title}」" for t in tasks)
-            return f"匹配到多个任务: {titles}。请用更精确的关键词。"
-
-        task = tasks[0]
-        from backend.app.services.task_service import TaskService
-        from backend.app.schemas.task_schema import TaskUpdate
-
-        update_data = {}
+        update_data: dict[str, object] = {}
         if title is not None:
             update_data["title"] = title
         if due_at is not None:
@@ -280,52 +228,107 @@ def register(mcp: FastMCP) -> None:
             update_data["status"] = status
 
         if not update_data:
-            return "没有指定要更新的字段。"
+            return "No update fields were provided."
 
-        TaskService().update_task(task.id, TaskUpdate(**update_data))
-        return f"已更新「{task.title}」: {', '.join(f'{k}={v}' for k, v in update_data.items())}"
+        updates = TaskUpdate(**update_data)
+        updated = TaskService().update(task.id, updates)
+        if updated is None:
+            return f'Failed to update task "{task.title}".'
+
+        sync_note = _sync_external_task_update(updated.id, updates)
+        changes = ", ".join(f"{key}={value}" for key, value in update_data.items())
+        response = f'Updated "{updated.title}": {changes}.'
+        if sync_note:
+            response += f" {sync_note}"
+        return response
 
 
-def _try_sync_dida(task) -> str:
-    """Try to sync a task to Dida365, return status message."""
+def _find_task_by_keyword(keyword: str, active_only: bool) -> Task | str:
+    normalized = keyword.strip().lower()
+    if not normalized:
+        return "Task keyword is empty."
+
+    tasks = TaskService().list_all(active_only=active_only)
+    candidates = [task for task in tasks if normalized in task.title.lower()]
+    if not candidates:
+        return f'No task containing "{keyword}" was found.'
+
+    candidates.sort(key=_task_sort_key)
+    exact_title_matches = [task for task in candidates if task.title.lower() == normalized]
+    if exact_title_matches:
+        return exact_title_matches[0]
+
+    if len(candidates) > 1 and not _is_unambiguous_best_match(candidates):
+        titles = ", ".join(task.title for task in candidates[:3])
+        return (
+            f'Found {len(candidates)} matching tasks: {titles}. '
+            "Please use a more specific keyword."
+        )
+
+    return candidates[0]
+
+
+def _is_unambiguous_best_match(candidates: list[Task]) -> bool:
+    if len(candidates) < 2:
+        return True
+    return _task_sort_key(candidates[0]) < _task_sort_key(candidates[1])
+
+
+def _task_sort_key(task: Task) -> tuple[str, int, str]:
+    due_key = task.due_at or "9999-99-99T99:99:99"
+    score = -(task.importance + task.urgency)
+    return (due_key, score, task.title.lower())
+
+
+def _format_task_line(task: Task) -> str:
+    parts = [task.title, f"[{task.status}]"]
+    if task.due_at:
+        parts.append(f"due={task.due_at[:16]}")
+    if task.estimated_minutes:
+        parts.append(f"est={task.estimated_minutes}m")
+    parts.append(f"importance={task.importance}")
+    parts.append(f"urgency={task.urgency}")
+    return " ".join(parts)
+
+
+def _parse_tags(tags: Optional[str]) -> list[str]:
+    if not tags:
+        return []
+    return [tag.strip() for tag in tags.split(",") if tag.strip()]
+
+
+def _get_task_by_external_id(external_id: str) -> Task | None:
+    with Session(get_engine()) as session:
+        statement = select(Task).where(Task.external_id == external_id)
+        return session.exec(statement).first()
+
+
+def _get_dida_connector():
+    token = settings.dida_access_token
+    if not token:
+        return None
+
+    from backend.app.connectors.dida_task_connector import DidaTaskConnector
+    from backend.app.integrations.dida_client import DidaClient
+
+    client = DidaClient(access_token=token)
+    return DidaTaskConnector(client=client, default_project_id=settings.dida_default_project_id)
+
+
+def _sync_external_task_update(task_id: str, updates: TaskUpdate) -> str | None:
+    task = TaskService().get(task_id)
+    if task is None or not task.external_id:
+        return None
+
+    connector = _get_dida_connector()
+    if connector is None:
+        return "Dida365 sync skipped: no access token configured."
+
     try:
-        from backend.app.connectors.dida_connector import DidaConnector
-        from backend.app.config import settings
+        result = connector.update_task(task_id, updates)
+    finally:
+        connector.client.close()
 
-        if not settings.dida_client_id:
-            return "滴答同步: 未配置"
-        connector = DidaConnector()
-        try:
-            result = connector.create_task_from_intent(
-                title=task.title,
-                start_at=task.start_at,
-                due_at=task.due_at,
-                estimated_minutes=task.estimated_minutes,
-            )
-            if result.success:
-                return "滴答同步: ✅ 成功"
-            return f"滴答同步: ❌ {result.error}"
-        finally:
-            connector.client.close()
-    except Exception as e:
-        return f"滴答同步: ❌ {e}"
-
-
-def _try_complete_dida(keyword: str) -> str:
-    """Try to mark a task done in Dida365."""
-    try:
-        from backend.app.connectors.dida_connector import DidaConnector
-        from backend.app.config import settings
-
-        if not settings.dida_client_id:
-            return "滴答同步: 未配置"
-        connector = DidaConnector()
-        try:
-            result = connector.mark_done_by_keyword(keyword)
-            if result.success:
-                return "滴答同步: ✅ 已标记完成"
-            return f"滴答同步: ❌ {result.error}"
-        finally:
-            connector.client.close()
-    except Exception as e:
-        return f"滴答同步: ❌ {e}"
+    if result.success:
+        return "Synced update to Dida365."
+    return f"Dida365 sync failed: {result.error}"
