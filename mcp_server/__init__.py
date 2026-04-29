@@ -1,0 +1,1 @@
+# LifeOps MCP Server package

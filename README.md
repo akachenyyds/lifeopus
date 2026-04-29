@@ -1,0 +1,169 @@
+# LifeOps Agent
+
+**A personal planning agent for study, deadlines, routines, and self-review.**
+
+> 面向大学生学习、生活、DDL、科研项目和长期目标管理的个人规划 Agent。
+>
+> 核心原则：不是聊天机器人，而是有数据、有状态、有工具、有确认机制、有复盘闭环的个人生活调度系统。
+
+## Quick Start (Real Data Flow)
+
+```bash
+# 1. Install
+pip install -e ".[dev]"
+
+# 2. Configure
+cp .env.example .env
+# Default: LLM_PROVIDER=mock (no API key needed)
+
+# 3. Seed sample data into SQLite database
+python seed_data.py
+
+# 4. Start server
+python -m uvicorn backend.app.main:app --reload
+# Open: http://localhost:8000
+```
+
+After startup, all data lives in `data/lifeops.db`. The default data flow is:
+
+```
+SQLite DB (tasks, events, preferences)
+    ↓ DB connectors
+Planning Engine → Plan saved to DB
+    ↓
+Review → Lessons → Next day context
+```
+
+### What happens at each step
+
+| Step | What it does | Where data lives |
+|------|-------------|-----------------|
+| `seed_data.py` | Creates 6 sample tasks, 4 calendar events, default preferences & rules | SQLite DB |
+| `POST /api/v1/plans/generate` | Reads tasks/events from DB, generates plan, saves result | SQLite DB |
+| `POST /api/v1/reviews/daily` | Records review, computes lessons, feeds back to next plan | SQLite DB |
+
+## Mock Mode vs Database Mode
+
+| | Database (default) | Mock |
+|---|---|---|
+| **API** | `POST /plans/generate` with `use_mock: false` (default) | `POST /plans/generate` with `use_mock: true` |
+| **CLI** | Not yet supported — CLI is mock-only demo | `python run_daily_plan.py` |
+| **Data source** | SQLite via `seed_data.py` or API creation | Hardcoded fixtures |
+| **When to use** | Daily use, real planning | First demo, testing |
+
+> **The API defaults to database mode.** Mock mode is opt-in for testing only.
+
+## Web Dashboard
+
+Access at `http://localhost:8000` after starting the server:
+
+| Page | Features |
+|------|----------|
+| **Today** | Generate daily plan, pressure gauge, top 3 tasks, time blocks |
+| **Tasks** | Create/edit tasks, mark done, auto-split, filter by status |
+| **Review** | Submit nightly review, get lessons and adjustment suggestions |
+| **Weekly** | Aggregated 7-day report with insights |
+| **Settings** | View/edit preferences and planning rules |
+
+## API Endpoints
+
+Base URL: `http://localhost:8000/api/v1`
+
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| `POST` | `/tasks` | Create a task |
+| `GET` | `/tasks` | List tasks (filter: `?status=todo`) |
+| `PATCH` | `/tasks/{id}` | Update task fields |
+| `DELETE` | `/tasks/{id}` | Soft-delete (cancels, doesn't destroy) |
+| `POST` | `/tasks/{id}/split` | Auto-split large tasks |
+| `POST` | `/calendar-events` | Create calendar event |
+| `GET` | `/calendar-events` | List events (filter: `?start=&end=`) |
+| `POST` | `/plans/generate` | Generate daily plan |
+| `GET` | `/plans` | List saved plans |
+| `POST` | `/plans/{id}/approve` | Approve a plan |
+| `POST` | `/reviews/daily` | Submit nightly review |
+| `GET` | `/reviews` | List reviews |
+| `GET` | `/reviews/weekly` | Weekly summary report |
+| `GET` | `/settings/preferences` | Get all preferences |
+| `PUT` | `/settings/preferences` | Update a preference |
+| `GET` | `/settings/rules` | List planning rules |
+
+## CLI
+
+```bash
+# Generate a mock plan for today
+python run_daily_plan.py --source mock
+
+# Generate for a specific date
+python run_daily_plan.py --source mock --date 2026-04-28
+
+# Generate from the real SQLite database
+python run_daily_plan.py --source db --date 2026-04-28
+
+# JSON output only
+python run_daily_plan.py --source db --json-only
+```
+
+> ⚠️ The CLI uses mock connectors only. For real data, use the API.
+
+> Update: `--source db` now enables the real SQLite-backed CLI flow.
+
+## Architecture
+
+```
+SQLite DB ← seed_data.py / API writes
+    ↓
+DB Connectors (DbTaskConnector, DbCalendarConnector)
+    ↓
+Planning Engine (rules + scoring + capacity filtering)
+    ↓
+LLM Provider (Mock / Claude / OpenAI) → time block generation
+    ↓
+Proposed Actions → User Confirmation (via /approve)
+    ↓
+Nightly Review → Lessons → Next Day Context
+```
+
+## LLM Configuration
+
+```bash
+# .env — switch providers
+LLM_PROVIDER=mock          # No API calls (default, fully functional)
+LLM_PROVIDER=claude        # Requires ANTHROPIC_API_KEY
+LLM_PROVIDER=openai        # Requires OPENAI_API_KEY
+```
+
+The system works fully in `mock` mode — the LLM provider only affects the quality of strategy text and time block reasoning, not the core planning logic.
+
+## Testing
+
+```bash
+# Run all tests (expect: 108 passed)
+python -m pytest -q
+
+# Run constraint enforcement tests only
+python -m pytest backend/tests/test_constraints.py -v
+
+# Run API route tests
+python -m pytest backend/tests/test_api.py -v
+```
+
+## Project Status
+
+- [x] v0.1 — FastAPI + SQLite + mock planning engine
+- [x] v0.2 — Real LLM providers + nightly review + weekly report + audit logging
+- [x] v0.3 — TaskSplitter + web dashboard + constraint enforcement
+- [ ] v0.4 — Dida365/TickTick read-only integration
+- [ ] v0.5 — Confirmed writeback to external systems
+
+## Tech Stack
+
+- **Runtime:** Python 3.10+
+- **API:** FastAPI + Pydantic
+- **Database:** SQLite via SQLModel
+- **LLM:** Provider-agnostic (Mock / Claude / OpenAI)
+- **Frontend:** Vanilla HTML/CSS/JS (dark theme SPA)
+
+## License
+
+Private — Personal use only.

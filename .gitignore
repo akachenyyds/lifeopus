@@ -1,0 +1,46 @@
+# LifeOps
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Environment
+.env
+.venv/
+venv/
+env/
+
+# Database
+data/*.db
+data/*.db-journal
+data/backend*.log
+data/backend*.txt
+data/backend*.json
+data/test_schedule.ics
+data/write_probe.txt
+data/markdown_logs/*.md
+!data/markdown_logs/.gitkeep
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Test cache
+pytest-cache-files-*/
+.pytest_cache/
+htmlcov/
+.coverage
+
+# Generated (keep markdown_logs via .gitkeep)
+data/exports/
