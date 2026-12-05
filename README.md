@@ -137,7 +137,14 @@ Nightly Review → Lessons → Next Day Context
 LLM_PROVIDER=mock          # No API calls (default, fully functional)
 LLM_PROVIDER=claude        # Requires ANTHROPIC_API_KEY
 LLM_PROVIDER=openai        # Requires OPENAI_API_KEY
+LLM_PROVIDER=grok          # Requires XAI_API_KEY and XAI_MODEL
 ```
+
+### Experimental Grok integration
+
+Install the optional LLM dependencies, set `LLM_PROVIDER=grok`, and supply `XAI_API_KEY` and an account-enabled chat model ID as `XAI_MODEL` in your local `.env`. The provider factory reuses the existing OpenAI-compatible adapter with the fixed endpoint `https://api.x.ai/v1` ([xAI API reference](https://api.x.ai/docs/)). Missing settings fall back to mock mode. Never commit your key or real planning data.
+
+This is an experimental integration of the shared provider factory, not a claim that every chat or external integration path supports Grok. Live API compatibility, output quality and model-specific token settings require validation. Start with synthetic data and check API billing separately from any consumer subscription.
 
 The system works fully in `mock` mode — the LLM provider only affects the quality of strategy text and time block reasoning, not the core planning logic.
 
