@@ -20,6 +20,7 @@ def get_llm_provider() -> BaseLLMProvider:
       - "mock" → MockLLMProvider (default, no API calls)
       - "claude" → ClaudeProvider (requires ANTHROPIC_API_KEY)
       - "openai" → OpenAIProvider (requires OPENAI_API_KEY)
+      - "grok" → OpenAI-compatible xAI API (requires XAI_API_KEY and XAI_MODEL)
 
     Falls back to MockLLMProvider if initialization fails.
     """
@@ -51,6 +52,21 @@ def get_llm_provider() -> BaseLLMProvider:
             return OpenAIProvider()
         except Exception as e:
             logger.error(f"Failed to initialize OpenAIProvider: {e}. Falling back to mock.")
+            return MockLLMProvider()
+
+    if provider_name == "grok":
+        if not settings.xai_api_key.strip() or not settings.xai_model.strip():
+            logger.warning("XAI_API_KEY or XAI_MODEL not set, falling back to MockLLMProvider")
+            return MockLLMProvider()
+        try:
+            from backend.app.llm.openai_provider import OpenAIProvider
+            return OpenAIProvider(
+                api_key=settings.xai_api_key,
+                model=settings.xai_model,
+                base_url="https://api.x.ai/v1",
+            )
+        except Exception:
+            logger.error("Failed to initialize Grok provider. Falling back to mock.")
             return MockLLMProvider()
 
     if provider_name == "deepseek":

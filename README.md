@@ -6,11 +6,19 @@
 >
 > 核心原则：不是聊天机器人，而是有数据、有状态、有工具、有确认机制、有复盘闭环的个人生活调度系统。
 
+## Project overview
+
+LifeOps Agent is a personal planning system that combines deterministic scheduling rules, persistent task and calendar state, and optional LLM-generated planning suggestions. It is intended for local development and personal use.
+
+**Engineering highlights:** FastAPI endpoints, SQLite persistence, replaceable model providers, explicit plan approval, review-driven feedback, and a mock mode for experiments without API credentials.
+
+**Development status:** prototype (v0.3.0). The code is publicly visible for review; the existing personal-use license remains unchanged. Do not expose the development server directly to the public internet or use real personal data when testing an external model provider.
+
 ## Quick Start (Real Data Flow)
 
 ```bash
 # 1. Install
-pip install -e ".[dev]"
+pip install -e ".[dev,llm]"
 
 # 2. Configure
 cp .env.example .env
@@ -47,7 +55,7 @@ Review → Lessons → Next day context
 | | Database (default) | Mock |
 |---|---|---|
 | **API** | `POST /plans/generate` with `use_mock: false` (default) | `POST /plans/generate` with `use_mock: true` |
-| **CLI** | Not yet supported — CLI is mock-only demo | `python run_daily_plan.py` |
+| **CLI** | Available via `--source db` | `python run_daily_plan.py` |
 | **Data source** | SQLite via `seed_data.py` or API creation | Hardcoded fixtures |
 | **When to use** | Daily use, real planning | First demo, testing |
 
@@ -55,7 +63,7 @@ Review → Lessons → Next day context
 
 ## Web Dashboard
 
-Access at `http://localhost:8000` after starting the server:
+Access at `http://localhost:8000` after starting the server if the frontend build exists in `frontend/dist`. The API documentation is available at `/docs`.
 
 | Page | Features |
 |------|----------|
@@ -104,9 +112,7 @@ python run_daily_plan.py --source db --date 2026-04-28
 python run_daily_plan.py --source db --json-only
 ```
 
-> ⚠️ The CLI uses mock connectors only. For real data, use the API.
-
-> Update: `--source db` now enables the real SQLite-backed CLI flow.
+> The CLI defaults to mock fixtures; use `--source db` to read from SQLite.
 
 ## Architecture
 
@@ -131,14 +137,21 @@ Nightly Review → Lessons → Next Day Context
 LLM_PROVIDER=mock          # No API calls (default, fully functional)
 LLM_PROVIDER=claude        # Requires ANTHROPIC_API_KEY
 LLM_PROVIDER=openai        # Requires OPENAI_API_KEY
+LLM_PROVIDER=grok          # Requires XAI_API_KEY and XAI_MODEL
 ```
+
+### Experimental Grok integration
+
+Install the optional LLM dependencies, set `LLM_PROVIDER=grok`, and supply `XAI_API_KEY` and an account-enabled chat model ID as `XAI_MODEL` in your local `.env`. The provider factory reuses the existing OpenAI-compatible adapter with the fixed endpoint `https://api.x.ai/v1` ([xAI API reference](https://api.x.ai/docs/)). Missing settings fall back to mock mode. Never commit your key or real planning data.
+
+This is an experimental integration of the shared provider factory, not a claim that every chat or external integration path supports Grok. Live API compatibility, output quality and model-specific token settings require validation. Start with synthetic data and check API billing separately from any consumer subscription.
 
 The system works fully in `mock` mode — the LLM provider only affects the quality of strategy text and time block reasoning, not the core planning logic.
 
 ## Testing
 
 ```bash
-# Run all tests (expect: 108 passed)
+# Run the test suite (historical README reported 108 expected passes; rerun to verify)
 python -m pytest -q
 
 # Run constraint enforcement tests only
