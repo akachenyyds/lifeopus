@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     # Database
     database_url: str = "sqlite:///./data/lifeops.db"
 
-    # LLM Provider: mock | openai | claude | deepseek | gemini
+    # LLM Provider: mock | openai | claude | deepseek | gemini | grok
     llm_provider: str = "mock"
     openai_api_key: str = ""
     openai_model: str = "gpt-4o"
@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     anthropic_model: str = "claude-sonnet-4-20250514"
     deepseek_api_key: str = ""
     deepseek_model: str = "deepseek-chat"
+    xai_api_key: str = ""
+    xai_model: str = ""
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-pro"
 
