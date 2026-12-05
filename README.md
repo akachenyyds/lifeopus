@@ -6,11 +6,19 @@
 >
 > 核心原则：不是聊天机器人，而是有数据、有状态、有工具、有确认机制、有复盘闭环的个人生活调度系统。
 
+## Project overview
+
+LifeOps Agent is a personal planning system that combines deterministic scheduling rules, persistent task and calendar state, and optional LLM-generated planning suggestions. It is intended for local development and personal use.
+
+**Engineering highlights:** FastAPI endpoints, SQLite persistence, replaceable model providers, explicit plan approval, review-driven feedback, and a mock mode for experiments without API credentials.
+
+**Development status:** prototype (v0.3.0). The code is publicly visible for review; the existing personal-use license remains unchanged. Do not expose the development server directly to the public internet or use real personal data when testing an external model provider.
+
 ## Quick Start (Real Data Flow)
 
 ```bash
 # 1. Install
-pip install -e ".[dev]"
+pip install -e ".[dev,llm]"
 
 # 2. Configure
 cp .env.example .env
@@ -47,7 +55,7 @@ Review → Lessons → Next day context
 | | Database (default) | Mock |
 |---|---|---|
 | **API** | `POST /plans/generate` with `use_mock: false` (default) | `POST /plans/generate` with `use_mock: true` |
-| **CLI** | Not yet supported — CLI is mock-only demo | `python run_daily_plan.py` |
+| **CLI** | Available via `--source db` | `python run_daily_plan.py` |
 | **Data source** | SQLite via `seed_data.py` or API creation | Hardcoded fixtures |
 | **When to use** | Daily use, real planning | First demo, testing |
 
@@ -55,7 +63,7 @@ Review → Lessons → Next day context
 
 ## Web Dashboard
 
-Access at `http://localhost:8000` after starting the server:
+Access at `http://localhost:8000` after starting the server if the frontend build exists in `frontend/dist`. The API documentation is available at `/docs`.
 
 | Page | Features |
 |------|----------|
@@ -104,9 +112,7 @@ python run_daily_plan.py --source db --date 2026-04-28
 python run_daily_plan.py --source db --json-only
 ```
 
-> ⚠️ The CLI uses mock connectors only. For real data, use the API.
-
-> Update: `--source db` now enables the real SQLite-backed CLI flow.
+> The CLI defaults to mock fixtures; use `--source db` to read from SQLite.
 
 ## Architecture
 
@@ -138,7 +144,7 @@ The system works fully in `mock` mode — the LLM provider only affects the qual
 ## Testing
 
 ```bash
-# Run all tests (expect: 108 passed)
+# Run the test suite (historical README reported 108 expected passes; rerun to verify)
 python -m pytest -q
 
 # Run constraint enforcement tests only
